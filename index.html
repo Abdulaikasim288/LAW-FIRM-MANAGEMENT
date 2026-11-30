@@ -122,15 +122,32 @@ footer { text-align:center; color:#555; font-size:12px; padding:15px; font-weigh
 </div>
 <footer>© 2026 ABDUL-HAMEED ZAKARIA ESQ. | <span id="footerDate"></span></footer>
 
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCNnTrPMA8FjajbUexAFScecSUIK10oxSs",
+  authDomain: "municipal-hospital-2ae0c.firebaseapp.com",
+  databaseURL: "https://municipal-hospital-2ae0c-default-rtdb.firebaseio.com",
+  projectId: "municipal-hospital-2ae0c",
+  storageBucket: "municipal-hospital-2ae0c.firebasestorage.app",
+  messagingSenderId: "462310307680",
+  appId: "1:462310307680:web:f3122400063e17ec3c9005"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const clientsRef = db.ref('lawfirm/clients');
+
 let today = new Date();
 let options = { weekday:'long', year:'numeric', month:'long', day:'numeric' };
 let dateStr = today.toLocaleDateString('en-GH', options);
 document.getElementById('todayDate').innerText = '📅 Today: ' + dateStr + '  |  Time: ' + today.toLocaleTimeString('en-GH');
 document.getElementById('footerDate').innerText = dateStr;
 document.getElementById('regDate').value = today.toISOString().split('T')[0];
-let clients = JSON.parse(localStorage.getItem('lawClients') || '[]');
+let clients = [];
 let editId = '';
+let editKey = '';
+
 function showBox(name){
   document.querySelectorAll('.box').forEach(b=>b.classList.remove('show'));
   if(name=='register') document.getElementById('box-register').classList.add('show');
@@ -144,14 +161,22 @@ function generateId(){
   return 'AHZ-' + String(num).padStart(4,'0');
 }
 document.getElementById('clientId').value = generateId();
+
+// Listen to Firebase - live sync on all devices
+clientsRef.on('value', (snap)=>{
+  let val = snap.val() || {};
+  clients = Object.keys(val).map(k=> ({ _key:k, ...val[k] }));
+  document.getElementById('clientId').value = generateId();
+  render();
+});
+
 function saveClient(){
   let name = document.getElementById('clientName').value.trim();
   let phone = document.getElementById('phone').value.trim();
   if(!name || !phone){ alert('Please enter Name and Phone'); return; }
   let data = { id: editId || generateId(), name:name, gender:document.getElementById('gender').value, phone:phone, address:document.getElementById('address').value, caseType:document.getElementById('caseType').value, hearingDate:document.getElementById('hearingDate').value, status:document.getElementById('caseStatus').value, fee:document.getElementById('legalFee').value||0, desc:document.getElementById('caseDesc').value, regDate: dateStr };
-  if(editId){ let i=clients.findIndex(c=>c.id==editId); clients[i]=data; alert('Updated!'); } else { clients.push(data); alert('Saved!'); }
-  localStorage.setItem('lawClients', JSON.stringify(clients));
-  editId=''; clearForm(); render(); showBox('view');
+  if(editId && editKey){ clientsRef.child(editKey).set(data).then(()=>{ alert('Updated!'); }); } else { clientsRef.push(data).then(()=>{ alert('Saved to Firebase!'); }); }
+  editId=''; editKey=''; clearForm(); showBox('view');
 }
 function render(){
   let search = (document.getElementById('searchBox')?.value||'').toLowerCase();
@@ -161,15 +186,15 @@ function render(){
   document.getElementById('activeCases').innerText = clients.filter(c=>c.status=='Active').length;
   document.getElementById('wonCases').innerText = clients.filter(c=>c.status=='Won').length;
   document.getElementById('totalFees').innerText = 'GH₵ ' + clients.reduce((s,c)=>s+Number(c.fee||0),0).toLocaleString();
-  let html=''; filtered.forEach(c=>{ html+=`<tr><td>${c.id}</td><td><b>${c.name}</b><br><small>${c.gender} | ${c.address}<br>${c.desc||''}<br>Registered: ${c.regDate||''}</small></td><td>${c.phone}</td><td>${c.caseType}</td><td>${c.hearingDate||'-'}</td><td><span class="badge ${c.status}">${c.status}</span></td><td>${Number(c.fee).toLocaleString()}</td><td><button class="btn-edit" onclick="editClient('${c.id}')">Update</button> <button class="btn-del" onclick="deleteClient('${c.id}')">Delete</button></td></tr>`; });
+  let html=''; filtered.forEach(c=>{ html+=`<tr><td>${c.id}</td><td><b>${c.name}</b><br><small>${c.gender} | ${c.address}<br>${c.desc||''}<br>Registered: ${c.regDate||''}</small></td><td>${c.phone}</td><td>${c.caseType}</td><td>${c.hearingDate||'-'}</td><td><span class="badge ${c.status}">${c.status}</span></td><td>${Number(c.fee).toLocaleString()}</td><td><button class="btn-edit" onclick="editClient('${c._key}')">Update</button> <button class="btn-del" onclick="deleteClient('${c._key}')">Delete</button></td></tr>`; });
   document.getElementById('tableBody').innerHTML = html;
   document.getElementById('emptyMsg').style.display = filtered.length?'none':'block';
   updateReport();
 }
-function editClient(id){ let c=clients.find(x=>x.id==id); editId=c.id; document.getElementById('clientId').value=c.id; document.getElementById('clientName').value=c.name; document.getElementById('gender').value=c.gender; document.getElementById('phone').value=c.phone; document.getElementById('address').value=c.address; document.getElementById('caseType').value=c.caseType; document.getElementById('hearingDate').value=c.hearingDate; document.getElementById('caseStatus').value=c.status; document.getElementById('legalFee').value=c.fee; document.getElementById('caseDesc').value=c.desc; showBox('register'); window.scrollTo({top:0,behavior:'smooth'}); }
-function deleteClient(id){ if(confirm('Delete this client?')){ clients=clients.filter(c=>c.id!=id); localStorage.setItem('lawClients', JSON.stringify(clients)); render(); } }
-function clearForm(){ editId=''; ['clientName','phone','address','legalFee','caseDesc'].forEach(i=>document.getElementById(i).value=''); document.getElementById('gender').value=''; document.getElementById('caseType').value=''; document.getElementById('caseStatus').value='Active'; document.getElementById('clientId').value=generateId(); }
-function saveAll(){ localStorage.setItem('lawClients', JSON.stringify(clients)); alert('All Records Saved! Date: '+dateStr); }
+function editClient(key){ let c=clients.find(x=>x._key==key); editId=c.id; editKey=c._key; document.getElementById('clientId').value=c.id; document.getElementById('clientName').value=c.name; document.getElementById('gender').value=c.gender; document.getElementById('phone').value=c.phone; document.getElementById('address').value=c.address; document.getElementById('caseType').value=c.caseType; document.getElementById('hearingDate').value=c.hearingDate; document.getElementById('caseStatus').value=c.status; document.getElementById('legalFee').value=c.fee; document.getElementById('caseDesc').value=c.desc; showBox('register'); window.scrollTo({top:0,behavior:'smooth'}); }
+function deleteClient(key){ if(confirm('Delete this client?')){ clientsRef.child(key).remove(); } }
+function clearForm(){ editId=''; editKey=''; ['clientName','phone','address','legalFee','caseDesc'].forEach(i=>document.getElementById(i).value=''); document.getElementById('gender').value=''; document.getElementById('caseType').value=''; document.getElementById('caseStatus').value='Active'; document.getElementById('clientId').value=generateId(); }
+function saveAll(){ alert('All Records are already Saved to Firebase! Date: '+dateStr); }
 function updateReport(){ let total=clients.length; let act=clients.filter(c=>c.status=='Active').length; let won=clients.filter(c=>c.status=='Won').length; let lost=clients.filter(c=>c.status=='Lost').length; let fees=clients.reduce((s,c)=>s+Number(c.fee||0),0); document.getElementById('reportText').innerHTML = `<b>Date:</b> ${dateStr}<br><b>Total Clients:</b> ${total}<br><b>Active Cases:</b> ${act}<br><b>Won:</b> ${won} | <b>Lost:</b> ${lost}<br><b>Total Fees:</b> GH₵ ${fees.toLocaleString()}`; }
 function exportExcel(){ if(!clients.length){ alert('No data'); return; } let csv='ID,Name,Gender,Phone,Address,Case Type,Hearing Date,Status,Fee GHC,Description,Registration Date\n'; clients.forEach(c=>{ csv+=`"${c.id}","${c.name}","${c.gender}","${c.phone}","${c.address}","${c.caseType}","${c.hearingDate}","${c.status}","${c.fee}","${(c.desc||'').replace(/"/g,'')}","${c.regDate||''}"\n`; }); let blob=new Blob([csv],{type:'text/csv'}); let a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='ABDUL-HAMEED-ZAKARIA-Clients.csv'; a.click(); }
 render();
